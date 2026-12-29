@@ -227,13 +227,21 @@ jobs:
       needs['build-and-push'].result == 'success' &&
       needs['detect-migrations'].outputs.migration_changed == 'true'
     runs-on: ubuntu-latest
+    # id-token: write lets the Tailscale action request GitHub's OIDC token.
+    permissions:
+      contents: read
+      id-token: write
     environment:
       name: production-db-migrate
     steps:
       - name: Connect to Tailscale
-        uses: tailscale/github-action@v3
+        uses: tailscale/github-action@v4
         with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          # Wait until the server is reachable over the tailnet before SSH.
+          ping: ${{ secrets.SERVER_HOST }}
           version: latest
 
       # Migrations run on the server itself, inside the compose network, using
@@ -269,13 +277,21 @@ jobs:
          needs['migrate-db'].result == 'skipped')
       )
     runs-on: ubuntu-latest
+    # id-token: write lets the Tailscale action request GitHub's OIDC token.
+    permissions:
+      contents: read
+      id-token: write
     environment:
       name: production
     steps:
       - name: Connect to Tailscale
-        uses: tailscale/github-action@v3
+        uses: tailscale/github-action@v4
         with:
-          authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
+          oauth-client-id: ${{ secrets.TS_OAUTH_CLIENT_ID }}
+          audience: ${{ secrets.TS_AUDIENCE }}
+          tags: tag:ci
+          # Wait until the server is reachable over the tailnet before SSH.
+          ping: ${{ secrets.SERVER_HOST }}
           version: latest
 
       # The server also pulls repository changes so docker-compose.yml changes
