@@ -37,7 +37,7 @@ import type { Expense } from "@/generated/prisma/client";
 
 const channelSecret = process.env.LINE_CHANNEL_SECRET!;
 
-const liffId = process.env.NEXT_PUBLIC_LIFF_ID;
+const liffId = process.env.LIFF_ID;
 
 // Rich menus never appear in group/room chats — only in a 1:1 chat with the
 // Official Account (a LINE platform limitation, not something we can change).

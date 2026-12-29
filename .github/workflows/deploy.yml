@@ -189,16 +189,29 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
 
+      # No build-args: the image carries no config. Every setting is read
+      # from the server's .env at container runtime (see docker-compose.yml).
       - uses: docker/build-push-action@v6
         with:
           context: .
+          target: runner
           push: true
-          # NEXT_PUBLIC_* is compiled into the client bundle at build time.
-          build-args: |
-            NEXT_PUBLIC_LIFF_ID=${{ vars.NEXT_PUBLIC_LIFF_ID }}
           tags: |
             ${{ env.IMAGE }}:latest
             ${{ env.IMAGE }}:latest-${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+      # Migration runner image (Dockerfile `migrator` stage). Shares the
+      # `deps` layer cache with the app build above, so this is cheap.
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          target: migrator
+          push: true
+          tags: |
+            ${{ env.IMAGE }}:migrate-latest
+            ${{ env.IMAGE }}:migrate-latest-${{ github.sha }}
           cache-from: type=gha
           cache-to: type=gha,mode=max
 
@@ -217,41 +230,28 @@ jobs:
     environment:
       name: production-db-migrate
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: 22
-          cache: npm
-      - run: npm install
-      - run: npx prisma generate
-
-      # Postgres is loopback-only on the server, so the runner reaches it
-      # through Tailscale and an SSH local-forward.
       - name: Connect to Tailscale
         uses: tailscale/github-action@v3
         with:
           authkey: ${{ secrets.TAILSCALE_AUTHKEY }}
           version: latest
 
-      - name: Open SSH tunnel to the server's Postgres
-        run: |
-          mkdir -p ~/.ssh
-          echo "${{ secrets.SERVER_SSH_KEY }}" > ~/.ssh/deploy_key
-          chmod 600 ~/.ssh/deploy_key
-          ssh -o StrictHostKeyChecking=no -f -N \
-            -L 5433:127.0.0.1:5437 \
-            -i ~/.ssh/deploy_key \
-            ${{ secrets.SERVER_SSH_USER }}@${{ secrets.SERVER_HOST }}
-          sleep 3
-
-      - name: Apply approved migrations
-        run: npx prisma migrate deploy
-        env:
-          DB_HOST: localhost
-          DB_PORT: 5433
-          DB_DATABASE: ${{ secrets.SERVER_DB_DATABASE }}
-          DB_USERNAME: ${{ secrets.SERVER_DB_USERNAME }}
-          DB_PASSWORD: ${{ secrets.SERVER_DB_PASSWORD }}
+      # Migrations run on the server itself, inside the compose network, using
+      # the migrator image built above. DB credentials come from the server's
+      # .env, so GitHub holds no database secrets at all. `git pull` first so
+      # the server's docker-compose.yml has the `migrate` service definition.
+      - name: Apply approved migrations on the server
+        uses: appleboy/ssh-action@v1
+        with:
+          host: ${{ secrets.SERVER_HOST }}
+          username: ${{ secrets.SERVER_SSH_USER }}
+          key: ${{ secrets.SERVER_SSH_KEY }}
+          script: |
+            set -e
+            cd ${{ secrets.SERVER_APP_DIR }}
+            git pull
+            docker compose --profile migrate pull migrate
+            docker compose --profile migrate run --rm migrate
 
   deploy:
     needs: [detect-migrations, build-and-push, migrate-db]

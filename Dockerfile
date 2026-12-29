@@ -20,16 +20,26 @@ COPY . .
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
-# Next.js inlines NEXT_PUBLIC_* vars into the client bundle at build time, not
-# at container runtime — must arrive as a build ARG (wired from docker-
-# compose's build.args / the GitHub Actions build-push-action step), not just
-# the runner stage's `environment:` block in docker-compose.yml.
-ARG NEXT_PUBLIC_LIFF_ID
-ENV NEXT_PUBLIC_LIFF_ID=${NEXT_PUBLIC_LIFF_ID}
+# No config is baked into this image: every setting (including LIFF_ID) is
+# read from the server's .env at container runtime, so one image works for
+# any environment and changing a value never needs a rebuild.
 
 RUN npx prisma generate
 RUN npm run build
 
+# Migration runner: same lockfile-resolved node_modules (includes the prisma
+# CLI from devDependencies), plus only the schema/migrations it needs. Run on
+# the server via `docker compose run --rm migrate` so DB credentials come from
+# the server's .env and never have to live in GitHub.
+FROM base AS migrator
+WORKDIR /app
+COPY --from=deps /app/node_modules ./node_modules
+COPY package.json prisma.config.ts ./
+COPY prisma ./prisma
+CMD ["npx", "prisma", "migrate", "deploy"]
+
+# Listed last on purpose: the final stage is the default build target, so a
+# plain `docker build` / `docker compose build` still produces the app image.
 FROM base AS runner
 WORKDIR /app
 

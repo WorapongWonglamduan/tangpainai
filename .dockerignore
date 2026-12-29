@@ -1,0 +1,13 @@
+# Keep local secrets and build artifacts out of the Docker build context.
+# All config is supplied at container runtime from the server's .env.
+.env
+.env*
+!.env.example
+.git
+.next
+node_modules
+Dockerfile
+.dockerignore
+docker-compose.yml
+*.md
+coverage
