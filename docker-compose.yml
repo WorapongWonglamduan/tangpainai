@@ -33,11 +33,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile
-      args:
-        # NEXT_PUBLIC_* must be a build arg — see the Dockerfile note. Only
-        # takes effect on `docker compose build`; the real production image
-        # comes from GitHub Actions, which this service only ever pulls.
-        NEXT_PUBLIC_LIFF_ID: ${NEXT_PUBLIC_LIFF_ID:-}
+      # No build args: the image carries no config. Everything under
+      # `environment:` below is read from this server's .env at container start.
     container_name: tangpainai-app
     restart: unless-stopped
     # No host port published on purpose — only the shared reverse-proxy stack
@@ -59,7 +56,10 @@ services:
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
       DISCORD_WEBHOOK_URL: ${DISCORD_WEBHOOK_URL:-}
       LINE_MINIAPP_CHANNEL_ID: ${LINE_MINIAPP_CHANNEL_ID}
-      NEXT_PUBLIC_LIFF_ID: ${NEXT_PUBLIC_LIFF_ID}
+      # Falls back to the old NEXT_PUBLIC_LIFF_ID name so a server .env that
+      # hasn't been renamed yet keeps working. Drop the fallback once every
+      # server .env uses LIFF_ID.
+      LIFF_ID: ${LIFF_ID:-${NEXT_PUBLIC_LIFF_ID:-}}
     networks:
       # tangpainai-network: talks to this project's own postgres, invisible
       # to anything outside this compose file.
@@ -69,6 +69,29 @@ services:
       # compose file expects it to already exist rather than owning it.
       - tangpainai-network
       - shared-proxy
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  # One-shot migration runner (Dockerfile `migrator` stage). The `migrate`
+  # profile keeps it out of a plain `docker compose up -d`; the deploy
+  # workflow runs it explicitly with `docker compose run --rm migrate`, so the
+  # DB credentials come from this server's .env instead of GitHub secrets.
+  migrate:
+    image: ghcr.io/${GITHUB_REPOSITORY_OWNER:-changeme}/tangpainai:migrate-${IMAGE_TAG:-latest}
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: migrator
+    profiles: ["migrate"]
+    environment:
+      DB_HOST: postgres
+      DB_PORT: 5432
+      DB_DATABASE: ${DB_DATABASE:-tangpainai}
+      DB_USERNAME: ${DB_USERNAME:-postgres}
+      DB_PASSWORD: ${DB_PASSWORD:-postgres}
+    networks:
+      - tangpainai-network
     depends_on:
       postgres:
         condition: service_healthy

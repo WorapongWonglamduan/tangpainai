@@ -5,21 +5,21 @@
 // Usage:
 //   node scripts/setup-rich-menu.mjs
 //
-// Requires LINE_CHANNEL_ACCESS_TOKEN and NEXT_PUBLIC_LIFF_ID in the
+// Requires LINE_CHANNEL_ACCESS_TOKEN and LIFF_ID in the
 // environment (e.g. `node --env-file=.env.local scripts/setup-rich-menu.mjs`).
 
 import { readFile } from "node:fs/promises";
 import { messagingApi } from "@line/bot-sdk";
 
 const channelAccessToken = process.env.LINE_CHANNEL_ACCESS_TOKEN;
-const liffId = process.env.NEXT_PUBLIC_LIFF_ID;
+const liffId = process.env.LIFF_ID;
 
 if (!channelAccessToken) {
   console.error("LINE_CHANNEL_ACCESS_TOKEN is not set.");
   process.exit(1);
 }
 if (!liffId) {
-  console.error("NEXT_PUBLIC_LIFF_ID is not set — needed for the ดูสรุป tile's link.");
+  console.error("LIFF_ID is not set — needed for the ดูสรุป tile's link.");
   process.exit(1);
 }
 
